@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#090b12"><title>THE STREETS</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;background:#080a10;color:#e8edf2;font-family:system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden}#game{display:block;width:100vw;height:100dvh;touch-action:none;background:#090c13}#hud{position:fixed;inset:0;pointer-events:none;padding:14px;display:flex;flex-direction:column;justify-content:space-between;text-shadow:0 2px 8px #000} .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.panel{background:#090d16cc;border:1px solid #34404c;border-left:2px solid #27d7ce;padding:9px 12px;border-radius:5px;backdrop-filter:blur(8px);font-size:12px;letter-spacing:.04em}.brand{font-weight:900;letter-spacing:.22em;color:#f5f7fa;font-size:15px}.muted{color:#9baab8}.bottom{display:flex;justify-content:space-between;align-items:end;gap:12px}.status{display:flex;gap:12px;flex-wrap:wrap}.bar{width:88px;height:5px;background:#26313b;margin-top:5px}.bar i{display:block;height:100%;background:#25d7ce}.hint{max-width:300px;line-height:1.45}.interact{color:#ffcb72}.controls{pointer-events:auto;display:none;gap:8px;align-items:end}.pad{display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:4px}.controls button{background:#111b28dd;border:1px solid #526170;color:#fff;border-radius:8px;font-size:18px;touch-action:none}.pad button:nth-child(1){grid-column:2}.pad button:nth-child(2){grid-column:1;grid-row:2}.pad button:nth-child(3){grid-column:2;grid-row:2}.pad button:nth-child(4){grid-column:3;grid-row:2}.act{width:58px;height:58px;border-radius:50%!important;color:#ffcf77!important;border-color:#b17a3b!important}@media(pointer:coarse){.controls{display:flex}}@media(max-width:600px){.panel{padding:7px 9px;font-size:10px}.brand{font-size:12px}.hint{max-width:165px}.status{gap:7px}.bar{width:58px}}
+</style></head>
+<body>
+<canvas id="game" aria-label="Top-down neon city street game. Use WASD or arrow keys to walk."></canvas>
+<div id="hud"><div class="top"><div class="panel"><div class="brand">THE STREETS</div><div class="muted">DISTRICT 09 · EAST MARKET</div></div><div class="panel" id="clock">DAY 01 · 06:30 AM</div></div><div class="bottom"><div class="panel status"><div>HEALTH<div class="bar"><i style="width:100%"></i></div></div><div>HUNGER<div class="bar"><i style="width:72%"></i></div></div><div>CASH<br><b>$3.40</b></div></div><div class="panel hint"><span class="interact" id="prompt">WASD / ARROWS</span><br><span id="message">A city wakes around you. Find your footing.</span></div><div class="controls"><div class="pad"><button data-move="up">▲</button><button data-move="left">◀</button><button data-move="down">▼</button><button data-move="right">▶</button></div><button class="act" id="action">E</button></div></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),clockEl=document.getElementById('clock'),msg=document.getElementById('message'),prompt=document.getElementById('prompt');
+let W=0,H=0,dpr=1;function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
+const world={w:1800,h:1300,roadY:620,roadX:900};const player={x:900,y:760,speed:155,dir:0};let keys={},last=performance.now(),minutes=390,day=1,near=null,interactCooldown=0;
+const buildings=[
+{x:80,y:80,w:360,h:330,name:'NEON MART',type:'shop',color:'#162a32',sign:'#21d9cf',hours:[6,23]},
+{x:510,y:70,w:330,h:350,name:'ROOMS 4 RENT',type:'apartments',color:'#252331',sign:'#ef5b9a'},
+{x:1040,y:80,w:330,h:330,name:'LUCKY STAR BAR',type:'bar',color:'#30202b',sign:'#ffb34f',hours:[17,26]},
+{x:1450,y:80,w:270,h:350,name:'PAWN & GO',type:'shop',color:'#282a25',sign:'#d9d16b',hours:[9,21]},
+{x:80,y:900,w:350,h:300,name:'LAUNDROMAT',type:'shop',color:'#1b2934',sign:'#52aaff',hours:[7,22]},
+{x:520,y:920,w:330,h:280,name:'MISSION HOUSE',type:'shelter',color:'#292522',sign:'#e9b66e'},
+{x:1030,y:920,w:340,h:280,name:'CLOSED FACTORY',type:'industrial',color:'#28272b',sign:'#b18aff'},
+{x:1450,y:920,w:270,h:280,name:'CLINIC',type:'clinic',color:'#252c30',sign:'#65e0a4',hours:[8,20]}
+];
+const npcs=[
+{name:'Marcus',x:690,y:570,job:'shop clerk',home:'ROOMS 4 RENT',route:[[690,570],[900,570],[900,760],[700,760]],schedule:[{at:390,act:'commute'},{at:480,act:'working'},{at:1020,act:'bar'},{at:1260,act:'home'}],speed:32,phase:0,color:'#d58f70'},
+{name:'Jules',x:1120,y:700,job:'street vendor',home:'MISSION HOUSE',route:[[1120,700],[1260,700],[1260,820],[1120,820]],schedule:[{at:420,act:'setting up'},{at:600,act:'selling'},{at:1200,act:'packing up'}],speed:22,phase:1,color:'#d5b17c'},
+{name:'Officer Reyes',x:900,y:480,job:'police officer',home:'NORTH PRECINCT',route:[[900,480],[1040,480],[1040,820],[900,820]],schedule:[{at:360,act:'patrol'},{at:840,act:'break'},{at:900,act:'patrol'}],speed:42,phase:2,color:'#83a9d5'},
+{name:'Tasha',x:480,y:750,job:'night-shift nurse',home:'ROOMS 4 RENT',route:[[480,750],[560,750],[560,850],[480,850]],schedule:[{at:360,act:'sleeping'},{at:900,act:'commute'},{at:1020,act:'working'}],speed:26,phase:3},
+{name:'Old Len',x:1370,y:740,job:'none',home:'under the overpass',route:[[1370,740],[1430,740],[1430,800],[1370,800]],schedule:[{at:0,act:'resting'},{at:480,act:'looking for cans'},{at:1080,act:'resting'}],speed:14,phase:4}
+];
+const trash=Array.from({length:95},(_,i)=>({x:40+(i*173)%1720,y:35+(i*97)%1230,r:2+(i%4)}));
+const lamps=Array.from({length:26},(_,i)=>({x:60+(i*211)%1680,y:600+(i%2? -1:1)*35}));
+const rain=[];for(let i=0;i<110;i++)rain.push({x:Math.random()*W,y:Math.random()*H,l:8+Math.random()*14,s:250+Math.random()*250});
+function phase(){let h=minutes/60;return h<5||h>=21?'night':h<7?'dawn':h<18?'day':'dusk'}
+function fmt(){let h=Math.floor(minutes/60)%24,m=Math.floor(minutes%60),amp=h>=12?'PM':'AM';return 'DAY '+String(day).padStart(2,'0')+' · '+String((h%12)||12).padStart(2,'0')+':'+String(m).padStart(2,'0')+' '+amp}
+function schedule(n){let a=n.schedule[0].act;for(const s of n.schedule)if(minutes>=s.at)a=s.act;return a}
+function worldToScreen(x,y,cx,cy){return [x-cx+W/2,y-cy+H/2]}
+function draw(){
+ const p=phase(),cx=player.x,cy=player.y;ctx.clearRect(0,0,W,H);ctx.fillStyle='#111a1b';ctx.fillRect(0,0,W,H);
+ // city blocks and sidewalk
+ ctx.fillStyle='#22272b';ctx.fillRect(...worldToScreen(0,0,cx,cy),world.w,world.h);
+ // asphalt road crossing the district
+ let [rx,ry]=worldToScreen(0,570,cx,cy);ctx.fillStyle='#171b22';ctx.fillRect(rx,ry,world.w,130);
+ ctx.strokeStyle='#55504a';ctx.lineWidth=2;ctx.setLineDash([24,22]);ctx.beginPath();ctx.moveTo(rx,ry+65);ctx.lineTo(rx+world.w,ry+65);ctx.stroke();ctx.setLineDash([]);
+ // side streets
+ for(let x=470;x<world.w;x+=460){let [sx,sy]=worldToScreen(x,0,cx,cy);ctx.fillStyle='#171b22';ctx.fillRect(sx,sy,95,world.h);ctx.strokeStyle='#5a5144';ctx.setLineDash([18,20]);ctx.beginPath();ctx.moveTo(sx+47,sy);ctx.lineTo(sx+47,sy+world.h);ctx.stroke();ctx.setLineDash([])}
+ // buildings
+ buildings.forEach((b,i)=>{let [x,y]=worldToScreen(b.x,b.y,cx,cy);ctx.fillStyle='#0b0e14';ctx.fillRect(x+9,y+12,b.w,b.h);ctx.fillStyle=b.color;ctx.fillRect(x,y,b.w,b.h);ctx.strokeStyle='#46505a';ctx.lineWidth=2;ctx.strokeRect(x,y,b.w,b.h);
+ ctx.fillStyle='#0b1119';ctx.fillRect(x+18,y+42,b.w-36,50);ctx.fillStyle=b.sign;ctx.shadowColor=b.sign;ctx.shadowBlur=p==='night'?18:5;ctx.font='bold 14px monospace';ctx.textAlign='center';ctx.fillText(b.name,x+b.w/2,y+73);ctx.shadowBlur=0;
+ for(let wx=x+22;wx<x+b.w-20;wx+=48)for(let wy=y+120;wy<y+b.h-30;wy+=54){ctx.fillStyle=(Math.floor(wx+wy+i)%4===0)?'#e3ad70':'#101923';ctx.fillRect(wx,wy,25,28);if(p!=='day'&&Math.floor(wx+wy+i)%4===0){ctx.fillStyle='#e3ad70';ctx.globalAlpha=.16;ctx.fillRect(wx-7,wy-7,39,42);ctx.globalAlpha=1}}
+ ctx.fillStyle='#090c11';ctx.fillRect(x+b.w/2-22,y+b.h-42,44,42);
+ });
+ // clutter, street furniture
+ trash.forEach(t=>{let [x,y]=worldToScreen(t.x,t.y,cx,cy);ctx.fillStyle='#66706e';ctx.fillRect(x,y,t.r*2,t.r)});
+ lamps.forEach(l=>{let [x,y]=worldToScreen(l.x,l.y,cx,cy);ctx.fillStyle='#343b42';ctx.fillRect(x-2,y-22,4,24);ctx.fillStyle='#e4c18a';ctx.shadowColor='#ffcf8a';ctx.shadowBlur=p==='night'?22:4;ctx.beginPath();ctx.arc(x,y-24,4,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0});
+ // NPCs
+ npcs.forEach(n=>{let [x,y]=worldToScreen(n.x,n.y,cx,cy);ctx.fillStyle='#080a0e';ctx.beginPath();ctx.ellipse(x,y+7,8,4,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=n.color||'#b58a72';ctx.beginPath();ctx.arc(x,y-4,5,0,Math.PI*2);ctx.fill();ctx.fillStyle='#263442';ctx.fillRect(x-5,y,10,13);if(Math.hypot(n.x-player.x,n.y-player.y)<100){ctx.fillStyle='#e6e9eb';ctx.font='10px sans-serif';ctx.textAlign='center';ctx.fillText(n.name,x,y-17)}});
+ // player
+ ctx.save();ctx.translate(W/2,H/2);ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(0,8,11,5,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#f2c17c';ctx.beginPath();ctx.arc(0,-5,6,0,Math.PI*2);ctx.fill();ctx.fillStyle='#27d7ce';ctx.fillRect(-6,1,12,15);ctx.restore();
+ // atmosphere overlay according to clock
+ let alpha=p==='night'?.48:p==='dawn'?.20:p==='dusk'?.30:0.02;ctx.fillStyle='rgba(7,10,24,'+alpha+')';ctx.fillRect(0,0,W,H);
+ if(p==='night'){ctx.globalCompositeOperation='screen';buildings.forEach(b=>{let [x,y]=worldToScreen(b.x,b.y,cx,cy);ctx.fillStyle=b.sign;ctx.globalAlpha=.07;ctx.fillRect(x+10,y+35,b.w-20,70)});ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
+ if(Math.random()<.0002){} 
+ // vignette
+ let g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.2,W/2,H/2,Math.max(W,H)*.75);g.addColorStop(0,'transparent');g.addColorStop(1,'rgba(0,0,0,.48)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+}
+function update(dt){minutes+=dt*3.0;if(minutes>=1440){minutes-=1440;day++}clockEl.textContent=fmt();let dx=0,dy=0;if(keys.up||keys.ArrowUp||keys.w)dy--;if(keys.down||keys.ArrowDown||keys.s)dy++;if(keys.left||keys.ArrowLeft||keys.a)dx--;if(keys.right||keys.ArrowRight||keys.d)dx++;let len=Math.hypot(dx,dy)||1;player.x=Math.max(25,Math.min(world.w-25,player.x+dx/len*player.speed*dt));player.y=Math.max(25,Math.min(world.h-25,player.y+dy/len*player.speed*dt));
+ // NPC routines: each walks their small route at different daily rhythms
+ npcs.forEach(n=>{let act=schedule(n),active=!['sleeping','resting','working','home'].includes(act);if(active){let target=n.route[(Math.floor(minutes/45)+n.phase)%n.route.length],vx=target[0]-n.x,vy=target[1]-n.y,d=Math.hypot(vx,vy);if(d>3){n.x+=vx/d*n.speed*dt;n.y+=vy/d*n.speed*dt}}});
+ near=null;let best=95;buildings.forEach(b=>{let d=Math.hypot(player.x-(b.x+b.w/2),player.y-(b.y+b.h/2));if(d<best){best=d;near=b}});npcs.forEach(n=>{let d=Math.hypot(player.x-n.x,player.y-n.y);if(d<best){best=d;near=n}});if(near){prompt.textContent='E · '+(near.name||near.type.toUpperCase());}else prompt.textContent='WASD / ARROWS · EXPLORE';
+}
+function action(){if(!near){msg.textContent='Nothing close enough to interact with.';return}if(near.job){msg.textContent=near.name+' · '+near.job+' · currently '+schedule(near)+'.';}else if(near.type){let open=!near.hours||((minutes/60>=near.hours[0]&&minutes/60<near.hours[1])||(near.hours[1]>24&&minutes/60<near.hours[1]-24));msg.textContent=open?near.name+' is open. The door is locked for now in this prototype.':' '+near.name+' is closed right now.';}else msg.textContent='You take a moment to look around.'}
+addEventListener('keydown',e=>{let k=e.key.toLowerCase();keys[k]=true;if(k==='e'||k===' '){action();e.preventDefault()}if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll('[data-move]').forEach(b=>{let k=b.dataset.move;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;b.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});document.getElementById('action').addEventListener('click',action);
+function loop(t){let dt=Math.min((t-last)/1000,.05);last=t;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+})();
+</script></body></html>
