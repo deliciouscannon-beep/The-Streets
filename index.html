@@ -23,7 +23,29 @@ const hemi=new THREE.HemisphereLight(0x9cb8d2,0x34313a,1.55);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffd4a0,1.4);sun.position.set(-35,55,25);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-65;sun.shadow.camera.right=65;sun.shadow.camera.top=65;sun.shadow.camera.bottom=-65;sun.shadow.camera.near=1;sun.shadow.camera.far=180;sun.shadow.bias=-.00025;sun.shadow.normalBias=.035;scene.add(sun);sun.target.position.set(0,0,0);scene.add(sun.target);
 const streetLights=[];const activeStreetShadows=[];const buildingLights=[];
 const mat=(color,rough=.85,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
-const asphalt=mat(0x20252c),sidewalk=mat(0x55565a),concrete=mat(0x343941),dark=mat(0x111820),metal=mat(0x39434a,.55,.65);
+// Authored pixel-scale surface materials: repeatable, deterministic patterns rather than random noise.
+function pixelTexture(kind){
+ const c=document.createElement('canvas');c.width=128;c.height=128;const g=c.getContext('2d');
+ const palettes={
+  brick:['#594b45','#70584d','#493e3b','#806357'],
+  concrete:['#62636a','#707078','#55575d','#85817b'],
+  asphalt:['#252b31','#30363b','#1d242b','#3a3d40']
+ }[kind];
+ g.fillStyle=palettes[0];g.fillRect(0,0,128,128);
+ if(kind==='brick'){
+  for(let row=0;row<8;row++){const y=row*16;g.fillStyle='#282d32';g.fillRect(0,y,128,2);
+   for(let col=-1;col<9;col++){const x=col*32+(row%2?16:0);const p=palettes[(row*3+col*5+16)%palettes.length];g.fillStyle=p;g.fillRect(x+1,y+2,30,13);g.fillStyle='rgba(20,20,22,.22)';g.fillRect(x+2,y+12,28,2);}}
+ }else{
+  for(let y=0;y<128;y+=8)for(let x=0;x<128;x+=8){const n=(x*7+y*13+(x*y)%29)%palettes.length;g.fillStyle=palettes[n];g.globalAlpha=.22+((x+y)%3)*.08;g.fillRect(x,y,8,8)}
+  g.globalAlpha=1;
+  if(kind==='asphalt'){for(let i=0;i<12;i++){const x=(i*37)%128,y=(i*53)%128;g.fillStyle='#11171c';g.fillRect(x,y,12,2);}}
+  else{for(let y=20;y<128;y+=36){g.fillStyle='rgba(35,30,29,.28)';g.fillRect(0,y,128,2)}}
+ }
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapNearestFilter;t.generateMipmaps=true;return t;
+}
+const surfaceMaps={brick:pixelTexture('brick'),concrete:pixelTexture('concrete'),asphalt:pixelTexture('asphalt')};
+
+const asphalt=mat(0x20252c),sidewalk=mat(0x55565a),concrete=mat(0x343941),dark=mat(0x111820),metal=mat(0x39434a,.55,.65);asphalt.map=surfaceMaps.asphalt;asphalt.map.repeat.set(18,18);sidewalk.map=surfaceMaps.concrete;sidewalk.map.repeat.set(8,8);
 function box(x,y,z,w,h,d,m,cast=true){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=cast;o.receiveShadow=true;scene.add(o);return o}
 box(0,-.18,0,240,.35,240,asphalt,false);
 for(let z=-100;z<=100;z+=40){box(0,.015,z,240,.12,7,sidewalk,false);box(0,.05,z,240,.025,.12,mat(0xb1a18a),false)}
@@ -33,7 +55,7 @@ for(let z=-95;z<100;z+=12)box(0,.012,z, .18,.025,4,mat(0xc5b68c),false);
 for(let z=-100;z<100;z+=30){box(-3,.02,z,1,.04,.12,metal,false);box(3,.02,z,1,.04,.12,metal,false)}
 const buildings=[];const signMats=[];
 function signTexture(text,color){const c=document.createElement('canvas');c.width=512;c.height=128;const g=c.getContext('2d');g.fillStyle='#080d15';g.fillRect(0,0,512,128);g.strokeStyle=color;g.lineWidth=7;g.strokeRect(5,5,502,118);g.font='bold 48px monospace';g.textAlign='center';g.textBaseline='middle';g.shadowColor=color;g.shadowBlur=18;g.fillStyle=color;g.fillText(text,256,65);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return new THREE.MeshBasicMaterial({map:t,side:THREE.FrontSide})}
-function building(x,z,w,d,h,name,color,windows=true){const facade=mat(color);facade.emissive=new THREE.Color(color).multiplyScalar(.38);facade.emissiveIntensity=.9;const base=box(x,h/2,z,w,h,d,facade);const wallWash=new THREE.PointLight(0xa9c8df,0,34,1.8);wallWash.position.set(x,h*.48,z-d/2-2.2);scene.add(wallWash);buildingLights.push(wallWash);buildings.push({x,z,w,d,h,name,mesh:base});box(x,h+.12,z,w+.35,.24,d+.35,mat(0x171c24));const sign= new THREE.Mesh(new THREE.PlaneGeometry(Math.min(w-2,17),2.3),signTexture(name,'#'+new THREE.Color(color).getHexString()));sign.position.set(x,h*.52,z-d/2-.035);scene.add(sign);if(windows){for(let yy=3;yy<h-1.5;yy+=3.1){for(let xx=-w/2+2;xx<w/2-1.5;xx+=3){const glow=Math.random()>.52;const wm=new THREE.MeshStandardMaterial({color:glow?0x9b8060:0x17232c,emissive:glow?0x9b6835:0x000000,emissiveIntensity:glow?.8:0,roughness:.45});const win=box(x+xx,yy,z-d/2-.055,1.25,1.55,.08,wm,false);win.userData.window=true}}}for(let i=0;i<Math.floor(w/5);i++){box(x-w/2+2+i*4,h+.3,z+d/2-.5,1.8,.22,.9,metal)}return base}
+function building(x,z,w,d,h,name,color,windows=true){const facade=mat(color);const surface=['brick','concrete','brick','concrete','concrete','brick','concrete','brick'][buildings.length%8];facade.map=surfaceMaps[surface];facade.map.repeat.set(Math.max(1,w/7),Math.max(1,h/7));facade.color.multiplyScalar(.88);facade.emissive=new THREE.Color(color).multiplyScalar(.24);facade.emissiveIntensity=.72;const base=box(x,h/2,z,w,h,d,facade);const wallWash=new THREE.PointLight(0xa9c8df,0,34,1.8);wallWash.position.set(x,h*.48,z-d/2-2.2);scene.add(wallWash);buildingLights.push(wallWash);buildings.push({x,z,w,d,h,name,mesh:base});box(x,h+.12,z,w+.35,.24,d+.35,mat(0x171c24));const sign= new THREE.Mesh(new THREE.PlaneGeometry(Math.min(w-2,17),2.3),signTexture(name,'#'+new THREE.Color(color).getHexString()));sign.position.set(x,h*.52,z-d/2-.035);scene.add(sign);if(windows){for(let yy=3;yy<h-1.5;yy+=3.1){for(let xx=-w/2+2;xx<w/2-1.5;xx+=3){const glow=Math.random()>.52;const wm=new THREE.MeshStandardMaterial({color:glow?0x9b8060:0x17232c,emissive:glow?0x9b6835:0x000000,emissiveIntensity:glow?.8:0,roughness:.45});const win=box(x+xx,yy,z-d/2-.055,1.25,1.55,.08,wm,false);win.userData.window=true}}}for(let i=0;i<Math.floor(w/5);i++){box(x-w/2+2+i*4,h+.3,z+d/2-.5,1.8,.22,.9,metal)}return base}
 building(-20,-27,23,18,15,'NEON MART',0x18323a);building(10,-29,24,18,22,'ROOMS 4 RENT',0x282635);building(42,-27,25,19,14,'LUCKY STAR BAR',0x38232d);building(-46,-27,17,19,12,'PAWN & GO',0x34352c);building(-23,30,23,18,13,'LAUNDROMAT',0x1d303c);building(9,31,23,18,12,'MISSION HOUSE',0x3a3026);building(40,31,26,19,18,'CLOSED FACTORY',0x2c2b31);building(68,30,19,19,15,'CLINIC',0x29383a);
 // smaller distant blocks to make streets feel continuous
 for(let z=-80;z<=80;z+=35){building(-82,z,18,22,18,'EAST MARKET',0x252c34,false);building(91,z,18,22,21,'DISTRICT 09',0x242a32,false)}
