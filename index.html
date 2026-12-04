@@ -19,7 +19,7 @@ import * as THREE from 'three';
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x111b28);scene.fog=new THREE.FogExp2(0x111b28,.0085);
 const camera=new THREE.PerspectiveCamera(74,innerWidth/innerHeight,.1,500);camera.position.set(0,1.7,18);
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;document.body.appendChild(renderer.domElement);
-const hemi=new THREE.HemisphereLight(0x9cb8d2,0x24202a,1.35);scene.add(hemi);
+const hemi=new THREE.HemisphereLight(0x9cb8d2,0x34313a,1.55);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffd4a0,1.4);sun.position.set(-35,55,25);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-65;sun.shadow.camera.right=65;sun.shadow.camera.top=65;sun.shadow.camera.bottom=-65;sun.shadow.camera.near=1;sun.shadow.camera.far=180;sun.shadow.bias=-.00025;sun.shadow.normalBias=.035;scene.add(sun);sun.target.position.set(0,0,0);scene.add(sun.target);
 const streetLights=[];const activeStreetShadows=[];
 const mat=(color,rough=.85,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
@@ -33,25 +33,24 @@ for(let z=-95;z<100;z+=12)box(0,.012,z, .18,.025,4,mat(0xc5b68c),false);
 for(let z=-100;z<100;z+=30){box(-3,.02,z,1,.04,.12,metal,false);box(3,.02,z,1,.04,.12,metal,false)}
 const buildings=[];const signMats=[];
 function signTexture(text,color){const c=document.createElement('canvas');c.width=512;c.height=128;const g=c.getContext('2d');g.fillStyle='#080d15';g.fillRect(0,0,512,128);g.strokeStyle=color;g.lineWidth=7;g.strokeRect(5,5,502,118);g.font='bold 48px monospace';g.textAlign='center';g.textBaseline='middle';g.shadowColor=color;g.shadowBlur=18;g.fillStyle=color;g.fillText(text,256,65);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return new THREE.MeshBasicMaterial({map:t,side:THREE.FrontSide})}
-function building(x,z,w,d,h,name,color,windows=true){const base=box(x,h/2,z,w,h,d,mat(color));buildings.push({x,z,w,d,h,name,mesh:base});box(x,h+.12,z,w+.35,.24,d+.35,mat(0x171c24));const sign= new THREE.Mesh(new THREE.PlaneGeometry(Math.min(w-2,17),2.3),signTexture(name,'#'+new THREE.Color(color).getHexString()));sign.position.set(x,h*.52,z-d/2-.035);scene.add(sign);if(windows){for(let yy=3;yy<h-1.5;yy+=3.1){for(let xx=-w/2+2;xx<w/2-1.5;xx+=3){const glow=Math.random()>.52;const wm=new THREE.MeshStandardMaterial({color:glow?0x9b8060:0x17232c,emissive:glow?0x9b6835:0x000000,emissiveIntensity:glow?.45:0,roughness:.45});const win=box(x+xx,yy,z-d/2-.055,1.25,1.55,.08,wm,false);win.userData.window=true}}}for(let i=0;i<Math.floor(w/5);i++){box(x-w/2+2+i*4,h+.3,z+d/2-.5,1.8,.22,.9,metal)}return base}
+function building(x,z,w,d,h,name,color,windows=true){const facade=mat(color);facade.emissive=new THREE.Color(color).multiplyScalar(.12);facade.emissiveIntensity=.55;const base=box(x,h/2,z,w,h,d,facade);buildings.push({x,z,w,d,h,name,mesh:base});box(x,h+.12,z,w+.35,.24,d+.35,mat(0x171c24));const sign= new THREE.Mesh(new THREE.PlaneGeometry(Math.min(w-2,17),2.3),signTexture(name,'#'+new THREE.Color(color).getHexString()));sign.position.set(x,h*.52,z-d/2-.035);scene.add(sign);if(windows){for(let yy=3;yy<h-1.5;yy+=3.1){for(let xx=-w/2+2;xx<w/2-1.5;xx+=3){const glow=Math.random()>.52;const wm=new THREE.MeshStandardMaterial({color:glow?0x9b8060:0x17232c,emissive:glow?0x9b6835:0x000000,emissiveIntensity:glow?.8:0,roughness:.45});const win=box(x+xx,yy,z-d/2-.055,1.25,1.55,.08,wm,false);win.userData.window=true}}}for(let i=0;i<Math.floor(w/5);i++){box(x-w/2+2+i*4,h+.3,z+d/2-.5,1.8,.22,.9,metal)}return base}
 building(-20,-27,23,18,15,'NEON MART',0x18323a);building(10,-29,24,18,22,'ROOMS 4 RENT',0x282635);building(42,-27,25,19,14,'LUCKY STAR BAR',0x38232d);building(-46,-27,17,19,12,'PAWN & GO',0x34352c);building(-23,30,23,18,13,'LAUNDROMAT',0x1d303c);building(9,31,23,18,12,'MISSION HOUSE',0x3a3026);building(40,31,26,19,18,'CLOSED FACTORY',0x2c2b31);building(68,30,19,19,15,'CLINIC',0x29383a);
 // smaller distant blocks to make streets feel continuous
 for(let z=-80;z<=80;z+=35){building(-82,z,18,22,18,'EAST MARKET',0x252c34,false);building(91,z,18,22,21,'DISTRICT 09',0x242a32,false)}
 // storefront glass, doors, fire escapes, rooftop details
 for(const b of buildings.slice(0,8)){const front=b.z-b.d/2;box(b.x,b.h*.16,front-.15,3.2,3.4,.18,mat(0x152d37,.25,.25),false);box(b.x-b.w*.28,b.h*.55,front-.2,.18,b.h*.55,.2,metal);for(let y=5;y<b.h-1;y+=4){box(b.x-b.w*.28,y,front-.45, b.w*.48,.13,.65,metal)}box(b.x+b.w*.28,b.h+.9,b.z,2,1.8,2,metal)}
-// Streetlights: detailed fixtures, warm pools, and a small budget of real shadow lights
+// Streetlights: no fake volumetric cones; actual fixtures illuminate the street
 for(let z=-85;z<90;z+=22)for(const x of [-8,8]){
  box(x,3.2,z,.16,6.4,.16,metal);
  const arm=box(x+(x<0?.62:-.62),6.08,z,.95,.12,.14,metal);arm.rotation.z=x<0?-.08:.08;
  box(x+(x<0?.95:-.95),5.98,z,.42,.13,.48,mat(0x34383b,.5,.55));
- const bulb=new THREE.PointLight(0xffbd79,0,17,2);bulb.position.set(x+(x<0?.95:-.95),5.82,z);scene.add(bulb);
+ const bulb=new THREE.PointLight(0xffbd79,0,28,1.7);bulb.position.set(x+(x<0?.95:-.95),5.82,z);scene.add(bulb);
  const orb=new THREE.Mesh(new THREE.SphereGeometry(.16,10,8),new THREE.MeshBasicMaterial({color:0xffd6a0}));orb.position.copy(bulb.position);scene.add(orb);
- const cone=new THREE.Mesh(new THREE.ConeGeometry(2.9,5.8,16,1,true),new THREE.MeshBasicMaterial({color:0xffc47c,transparent:true,opacity:.001,depthWrite:false,side:THREE.DoubleSide}));cone.position.set(bulb.position.x,3,z);cone.rotation.x=Math.PI;scene.add(cone);
- streetLights.push({bulb,orb,cone,x,z});
+ streetLights.push({bulb,orb,x,z});
 }
-for(const idx of [2,7,10,15]){
+for(const idx of [1,4,7,10,13,16]){
  const l=streetLights[idx];if(!l)continue;
- const spot=new THREE.SpotLight(0xffc47c,0,24,Math.PI/5,.45,2);spot.position.copy(l.bulb.position);spot.target.position.set(l.x,0,l.z);spot.castShadow=true;spot.shadow.mapSize.set(512,512);spot.shadow.camera.near=.5;spot.shadow.camera.far=28;spot.shadow.bias=-.00035;scene.add(spot,spot.target);activeStreetShadows.push(spot);
+ const spot=new THREE.SpotLight(0xffc47e,0,34,Math.PI/4,.5,1.4);spot.position.copy(l.bulb.position);spot.target.position.set(l.x,0,l.z);spot.castShadow=true;spot.shadow.mapSize.set(512,512);spot.shadow.camera.near=.5;spot.shadow.camera.far=38;spot.shadow.bias=-.00035;scene.add(spot,spot.target);activeStreetShadows.push(spot);
 }
 // Street construction: raised curbs, drains, patchwork asphalt and fenced service corridors
 const fenceColliders=[];
@@ -91,6 +90,40 @@ function yardGate(x,z,width=5.5){
  for(let i=0;i<=Math.floor(width/.24);i++)box(x-width/2+i*.24,1.55,z,.045,2.85,.055,metal,false);
 }
 yardGate(0,-30,5.5);
+// Vertical city layer: a raised pedestrian connector bridges two blocks.
+// It creates an alternate route above the street rather than another flat road.
+const walkMat=mat(0x555b5e,.82,.18),railMat=mat(0x3d484d,.55,.65);
+function elevatedDeck(x,z,w,d,y){
+ box(x,y,z,w,.38,d,walkMat);
+ for(const side of [-1,1]){
+  box(x,y+.72,z+side*(d/2-.08),w,.12,.12,railMat);
+  for(let px=x-w/2+1;px<x+w/2;px+=2.5)box(px,y+.38,z+side*(d/2-.08),.09,.75,.09,railMat);
+ }
+}
+elevatedDeck(0,-1,54,3.4,4.15);
+for(const x of [-25,25]){
+ for(const z of [-1,1])box(x,2.05,z*1.5,.42,4.1,.42,mat(0x353c40,.7,.4));
+ // sloped stair flights and landings at both ends of the overpass
+ const stair=box(x,2.05,-6,3.2,.28,11,walkMat);stair.rotation.x=-.27;
+ for(let i=0;i<9;i++)box(x, .35+i*.43,-10.6+i*1.18,3.3,.16,.48,railMat,false);
+ for(const side of [-1,1]){const hand=box(x+side*1.72,2.25,-5.9, .1,.1,11,railMat);hand.rotation.x=-.27}
+}
+// A lower service lane and retaining edges give the district a sunken level.
+box(0,-.52,-56,78,.18,12,mat(0x171d23),false);
+for(const x of [-39,39]){
+ box(x,.75,-56,.45,1.5,13,mat(0x4c5052));
+ for(let z=-61;z<=-51;z+=2.5)box(x+Math.sign(x)*.28,1.2,z,.16,.12,.16,railMat);
+}
+for(let i=0;i<8;i++){const x=-32+i*9;box(x,.02,-49,.22,.08,1.5,mat(0x343b3e),false)}
+// Small connector passages between blocks: arch frames mark readable entrances.
+function alleyArch(x,z,w=5,h=4.2){
+ const frame=mat(0x4a5054,.7,.55);
+ for(const side of [-1,1])box(x+side*w/2,h/2,z,.28,h,.32,frame);
+ box(x,h,z,w,.28,.32,frame);
+ box(x,h-.35,z,.1,.1,.12,mat(0xffbd79,.35,.2),false);
+}
+alleyArch(-55,-27,5,4.5);alleyArch(58,30,5,4.5);alleyArch(0,48,6,4.5);
+
 
 for(let i=0;i<36;i++){const x=-72+(i*37)%145,z=-88+(i*23)%175;box(x,.65,z,1.25,1.3,1.1,i%3?mat(0x263b3b):mat(0x534a3c));if(i%4===0)box(x+.9,.3,z+.4,1.2,.6,.7,mat(0x6c5945))}
 // richer street furniture and lived-in alley details
@@ -174,16 +207,16 @@ function say(t){toast.textContent=t;toast.style.opacity=1;toastTimer=3}
 function interact(){if(!near){say('Nothing nearby to interact with.');return}say(near.job?near.name+' · '+near.job+' · '+near.activity+'.':near.name+' — the entrance is locked for now.')}
 function setLook(dx,dy){yaw-=dx*.0032;pitch=Math.max(-1.25,Math.min(1.25,pitch-dy*.003));camera.rotation.set(pitch,yaw,0)}
 function movePlayer(dt){let forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joy.y;let side=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x;const len=Math.hypot(forward,side);if(len>.08){forward/=Math.max(1,len);side/=Math.max(1,len);const dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*player.speed*dt,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*player.speed*dt;const nx=player.x+dx,nz=player.z+dz;let blocked=false;for(const b of buildings){if(Math.abs(nx-b.x)<b.w/2+.55&&Math.abs(nz-b.z)<b.d/2+.55){blocked=true;break}}if(!blocked)for(const f of fenceColliders){if(Math.abs(nx-f.x)<.65&&Math.abs(nz-f.z)<f.d/2+.45){blocked=true;break}}if(!blocked){player.x=THREE.MathUtils.clamp(nx,-108,108);player.z=THREE.MathUtils.clamp(nz,-108,108)}}camera.position.set(player.x,1.7,player.z)}
-function update(dt){minutes+=dt*3;if(minutes>=1440){minutes-=1440;day++}clockEl.textContent=clockText();const p=phase();let sky=p==='night'?0x080e1b:p==='dawn'?0x614b55:p==='dusk'?0x684b48:0x71899a;scene.background.setHex(sky);scene.fog.color.setHex(sky);hemi.intensity=p==='night'?.32:p==='day'?1.25:.72;
+function update(dt){minutes+=dt*3;if(minutes>=1440){minutes-=1440;day++}clockEl.textContent=clockText();const p=phase();let sky=p==='night'?0x080e1b:p==='dawn'?0x614b55:p==='dusk'?0x684b48:0x71899a;scene.background.setHex(sky);scene.fog.color.setHex(sky);hemi.intensity=p==='night'?.82:p==='day'?1.35:.95;
  const hour=minutes/60,angle=(hour-6)/12*Math.PI,sunHeight=Math.sin(angle);
  sun.position.set(Math.cos(angle)*78,Math.max(5,sunHeight*78),Math.sin(angle*.72)*34);
  sun.target.position.set(player.x,0,player.z);sun.target.updateMatrixWorld();
- sun.intensity=p==='night'?.015:Math.max(.12,sunHeight*.95)*(p==='dawn'||p==='dusk'?.72:1);
+ sun.intensity=p==='night'?.06:Math.max(.18,sunHeight*1.05)*(p==='dawn'||p==='dusk'?.82:1);
  sun.color.setHex(p==='dawn'||p==='dusk'?0xffa36e:0xffd4a0);sun.castShadow=p!=='night'&&sunHeight>.05;
- renderer.toneMappingExposure=p==='night'?1.22:1.05;
+ renderer.toneMappingExposure=p==='night'?1.48:1.08;
  const nightMix=p==='night'?1:p==='dusk'?.78:p==='dawn'?.62:0;
- for(const l of streetLights){l.bulb.intensity=nightMix*1.35;l.orb.material.color.setHex(nightMix>.15?0xffd6a0:0x756d5e);l.cone.material.opacity=nightMix*.045}
- for(const l of activeStreetShadows)l.intensity=nightMix*2.1;for(const n of npcs){const target=n.route[((Math.floor(minutes/35+n.x*0.3)%n.route.length)+n.route.length)%n.route.length],dx=target[0]-n.x,dz=target[1]-n.z,d=Math.hypot(dx,dz);if(d>.2){n.x+=dx/d*n.speed*dt;n.z+=dz/d*n.speed*dt;n.group.position.set(n.x,0,n.z);n.group.rotation.y=Math.atan2(dx,dz)}}movePlayer(dt);near=null;let best=3.6;for(const n of npcs){const d=Math.hypot(n.x-player.x,n.z-player.z);if(d<best){best=d;near=n}}for(const b of buildings){const d=Math.hypot(b.x-player.x,b.z-player.z);if(d<best){best=d;near=b}}prompt.textContent=near?'E · '+near.name:'EXPLORE THE CITY';if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)toast.style.opacity=0}if(raining){const a=rainGeo.attributes.position;for(let i=0;i<rainCount;i++){a.array[i*3+1]-=dt*18;if(a.array[i*3+1]<0){a.array[i*3+1]=24;a.array[i*3]=player.x+(Math.random()-.5)*65;a.array[i*3+2]=player.z+(Math.random()-.5)*65}}a.needsUpdate=true;rain.position.set(player.x,0,player.z)}}
+ for(const l of streetLights){l.bulb.intensity=nightMix*2.25;l.orb.material.color.setHex(nightMix>.15?0xffd6a0:0x756d5e)}
+ for(const l of activeStreetShadows)l.intensity=nightMix*3.2;for(const n of npcs){const target=n.route[((Math.floor(minutes/35+n.x*0.3)%n.route.length)+n.route.length)%n.route.length],dx=target[0]-n.x,dz=target[1]-n.z,d=Math.hypot(dx,dz);if(d>.2){n.x+=dx/d*n.speed*dt;n.z+=dz/d*n.speed*dt;n.group.position.set(n.x,0,n.z);n.group.rotation.y=Math.atan2(dx,dz)}}movePlayer(dt);near=null;let best=3.6;for(const n of npcs){const d=Math.hypot(n.x-player.x,n.z-player.z);if(d<best){best=d;near=n}}for(const b of buildings){const d=Math.hypot(b.x-player.x,b.z-player.z);if(d<best){best=d;near=b}}prompt.textContent=near?'E · '+near.name:'EXPLORE THE CITY';if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)toast.style.opacity=0}if(raining){const a=rainGeo.attributes.position;for(let i=0;i<rainCount;i++){a.array[i*3+1]-=dt*18;if(a.array[i*3+1]<0){a.array[i*3+1]=24;a.array[i*3]=player.x+(Math.random()-.5)*65;a.array[i*3+2]=player.z+(Math.random()-.5)*65}}a.needsUpdate=true;rain.position.set(player.x,0,player.z)}}
 function loop(t){const dt=Math.min((t-last)/1000,.04);last=t;update(dt);renderer.render(scene,camera);requestAnimationFrame(loop)}
 const isMobile=matchMedia('(pointer:coarse)').matches;if(isMobile){document.body.classList.add('mobile');document.getElementById('instructions').textContent='Left thumb: move · Drag right side: look · E: interact'}
 document.getElementById('enter').addEventListener('click',()=>{document.getElementById('start').style.display='none';if(!isMobile&&renderer.domElement.requestPointerLock)renderer.domElement.requestPointerLock();say('Welcome to East Market. Take a look around.')});
